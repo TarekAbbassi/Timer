@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ميقاتية</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #4facfe;
+            transition: background 0.3s ease;
+            overflow: hidden;
+        }
+
+        body.warning-time {
+            background: #f093fb;
+        }
+
+        body.danger-time {
+            background: #ff6b6b;
+        }
+
+        body.flash {
+            background: #ff0000 !important;
+        }
+
+        .container {
+            text-align: center;
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        .input-section {
+            position: absolute;
+            top: 40px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 25px 45px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .time-inputs {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .input-group label {
+            font-size: 16px;
+            font-weight: 600;
+            color: #555;
+            margin-bottom: 6px;
+        }
+
+        .input-group input {
+            width: 90px;
+            height: 55px;
+            font-size: 32px;
+            text-align: center;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-weight: 600;
+            color: #333;
+            transition: border-color 0.2s;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #4facfe;
+        }
+
+        .timer-display {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+        }
+
+        #timer {
+            font-size: 35vw;
+            font-weight: 700;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+            line-height: 0.9;
+            text-shadow: 0 5px 30px rgba(0,0,0,0.15);
+            letter-spacing: -0.02em;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 40px;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        button {
+            padding: 14px 35px;
+            font-size: 18px;
+            font-weight: 600;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            color: white;
+            background: rgba(0,0,0,0.2);
+            backdrop-filter: blur(10px);
+        }
+
+        button:hover {
+            background: rgba(0,0,0,0.3);
+            transform: translateY(-2px);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 768px) {
+            #timer {
+                font-size: 28vw;
+            }
+            
+            button {
+                padding: 12px 25px;
+                font-size: 16px;
+            }
+            
+            .input-group input {
+                width: 70px;
+                height: 50px;
+                font-size: 28px;
+            }
+            
+            .input-section {
+                top: 20px;
+                padding: 20px 30px;
+            }
+            
+            .controls {
+                bottom: 20px;
+                gap: 10px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            #timer {
+                font-size: 22vw;
+            }
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="input-section" id="inputSection">
+            <div class="time-inputs">
+                <div class="input-group">
+                    <label for="minutes">دقائق</label>
+                    <input type="number" id="minutes" min="0" max="99" value="0">
+                </div>
+                <div class="input-group">
+                    <label for="seconds">ثواني</label>
+                    <input type="number" id="seconds" min="0" max="59" value="0">
+                </div>
+            </div>
+        </div>
+
+        <div class="timer-display">
+            <div id="timer">00:00</div>
+        </div>
+
+        <div class="controls">
+            <button id="startBtn">▶ ابدأ</button>
+            <button id="stopBtn">⏹ إيقاف</button>
+            <button id="fullscreenBtn">⛶ ملء الشاشة</button>
+        </div>
+    </div>
+
+    <script>
+        let totalSeconds = 0;
+        let remainingSeconds = 0;
+        let timerInterval = null;
+        let isRunning = false;
+        let audioContext = null;
+
+        const timerDisplay = document.getElementById('timer');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const minutesInput = document.getElementById('minutes');
+        const secondsInput = document.getElementById('seconds');
+        const inputSection = document.getElementById('inputSection');
+
+        // Beep sound function
+        function beep() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.value = 800;
+            oscillator.type = 'sine';
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.1);
+        }
+
+        // Update timer display
+        function updateDisplay() {
+            const mins = Math.floor(remainingSeconds / 60);
+            const secs = remainingSeconds % 60;
+            timerDisplay.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            // Update body background based on time
+            document.body.classList.remove('warning-time', 'danger-time');
+            
+            if (remainingSeconds > 60) {
+                // Normal time - keep default blue
+            } else if (remainingSeconds > 5) {
+                document.body.classList.add('warning-time');
+            } else if (remainingSeconds > 0) {
+                document.body.classList.add('danger-time');
+            }
+        }
+
+        // Timer tick
+        function tick() {
+            if (remainingSeconds > 0) {
+                remainingSeconds--;
+                updateDisplay();
+
+                // Beep in last 5 seconds
+                if (remainingSeconds <= 5 && remainingSeconds > 0) {
+                    beep();
+                    // Flash effect
+                    document.body.classList.add('flash');
+                    setTimeout(() => {
+                        document.body.classList.remove('flash');
+                    }, 200);
+                }
+
+                // Time's up
+                if (remainingSeconds === 0) {
+                    stopTimer();
+                    timeUp();
+                }
+            }
+        }
+
+        // Time up alert
+        function timeUp() {
+            // Create a more distinct alarm sound
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            
+            // Play alarm sound sequence
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => {
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    
+                    // Alternating high and low frequencies for alarm effect
+                    oscillator.frequency.value = i % 2 === 0 ? 1000 : 800;
+                    oscillator.type = 'square';
+                    
+                    gainNode.gain.setValueAtTime(0.4, audioContext.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+                    
+                    oscillator.start(audioContext.currentTime);
+                    oscillator.stop(audioContext.currentTime + 0.5);
+                }, i * 600);
+            }
+            
+            // Flash animation
+            let flashCount = 0;
+            const flashInterval = setInterval(() => {
+                document.body.classList.toggle('flash');
+                flashCount++;
+                if (flashCount > 10) {
+                    clearInterval(flashInterval);
+                    document.body.classList.remove('flash');
+                    // Show alert after flashing
+                    alert('⏰ انتهى الوقت! ⏰');
+                }
+            }, 300);
+        }
+
+        // Start timer
+        function startTimer() {
+            if (!isRunning) {
+                if (remainingSeconds === 0) {
+                    const mins = parseInt(minutesInput.value) || 0;
+                    const secs = parseInt(secondsInput.value) || 0;
+                    totalSeconds = mins * 60 + secs;
+                    remainingSeconds = totalSeconds;
+                    
+                    if (totalSeconds === 0) {
+                        alert('⚠ الرجاء إدخال وقت صحيح!');
+                        return;
+                    }
+                }
+                
+                isRunning = true;
+                inputSection.classList.add('hidden');
+                startBtn.textContent = '▶ متابعة';
+                timerInterval = setInterval(tick, 1000);
+                updateDisplay();
+            }
+        }
+
+        // Stop timer
+        function stopTimer() {
+            if (isRunning) {
+                isRunning = false;
+                clearInterval(timerInterval);
+                startBtn.textContent = '▶ متابعة';
+            }
+        }
+
+        // Reset timer
+        stopBtn.addEventListener('click', () => {
+            stopTimer();
+            remainingSeconds = 0;
+            totalSeconds = 0;
+            updateDisplay();
+            inputSection.classList.remove('hidden');
+            startBtn.textContent = '▶ ابدأ';
+            document.body.classList.remove('danger-time', 'warning-time');
+        });
+
+        // Start button
+        startBtn.addEventListener('click', startTimer);
+
+        // Fullscreen
+        fullscreenBtn.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    alert(`خطأ في تفعيل ملء الشاشة: ${err.message}`);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        });
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (isRunning) {
+                    stopTimer();
+                } else {
+                    startTimer();
+                }
+            } else if (e.code === 'KeyF') {
+                e.preventDefault();
+                fullscreenBtn.click();
+            } else if (e.code === 'KeyR' || e.code === 'Escape') {
+                e.preventDefault();
+                stopBtn.click();
+            }
+        });
+
+        // Initialize
+        updateDisplay();
+    </script>
+</body>
+</html>
